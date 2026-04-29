@@ -1,0 +1,6 @@
+aiohttp
+cryptography
+python-dotenv
+redis
+pytest
+pytest-asyncio

@@ -1,0 +1,14 @@
+FROM python:3.9-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY src/ ./src/
+COPY .env* ./
+
+ENV PYTHONPATH=/app
+
+# Default command to run a node (can be overridden in docker-compose)
+CMD ["python", "src/nodes/base_node.py"]

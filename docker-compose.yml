@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  node1:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+    container_name: node1
+    ports:
+      - "8001:8001"
+    environment:
+      - NODE_ID=node1
+      - PORT=8001
+      - PEER_NODES=node2:8002,node3:8003
+    volumes:
+      - ./storage/node1:/app/storage
+    networks:
+      - cluster-net
+
+  node2:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+    container_name: node2
+    ports:
+      - "8002:8002"
+    environment:
+      - NODE_ID=node2
+      - PORT=8002
+      - PEER_NODES=node1:8001,node3:8003
+    volumes:
+      - ./storage/node2:/app/storage
+    networks:
+      - cluster-net
+
+  node3:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+    container_name: node3
+    ports:
+      - "8003:8003"
+    environment:
+      - NODE_ID=node3
+      - PORT=8003
+      - PEER_NODES=node1:8001,node2:8002
+    volumes:
+      - ./storage/node3:/app/storage
+    networks:
+      - cluster-net
+
+networks:
+  cluster-net:
+    driver: bridge
+
+volumes:
+  storage_node1:
+  storage_node2:
+  storage_node3:
