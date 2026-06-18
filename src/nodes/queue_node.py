@@ -5,6 +5,7 @@ import time
 from src.utils.hashing import ConsistentHashing
 from src.communication.message_passing import MessagePassing
 from src.utils.config import Config
+from src.utils.metrics import metrics_collector
 
 class QueueNode:
     def __init__(self, node_id, port, peers, message_passing: MessagePassing):
@@ -48,21 +49,29 @@ class QueueNode:
 
     async def enqueue(self, topic, message):
         """Enqueue a message to the appropriate node based on topic hashing."""
+        start_time = time.time()
+        metrics_collector.increment("queue_enqueue_request")
         target_node = self.ch.get_node(topic)
         if target_node == self.self_url:
             if topic not in self.storage:
                 self.storage[topic] = []
             self.storage[topic].append(message)
             self._save_storage()
+            metrics_collector.record_latency("queue_enqueue", time.time() - start_time)
+            metrics_collector.increment("queue_enqueue_local")
             return True
         else:
             # Forward to target node
             url = f"{target_node}/queue/enqueue"
             res = await self.mp.send_message(url, {"topic": topic, "message": message}, role="queue")
+            metrics_collector.record_latency("queue_enqueue", time.time() - start_time)
+            metrics_collector.increment("queue_enqueue_forwarded")
             return res and res.get("status") == "success"
 
     async def dequeue(self, topic, client_id):
         """Dequeue a message from the appropriate node."""
+        start_time = time.time()
+        metrics_collector.increment("queue_dequeue_request")
         target_node = self.ch.get_node(topic)
         if target_node == self.self_url:
             if topic in self.storage and self.storage[topic]:
@@ -75,18 +84,30 @@ class QueueNode:
                     "time": time.time()
                 }
                 self._save_storage()
+                metrics_collector.record_latency("queue_dequeue", time.time() - start_time)
+                metrics_collector.increment("queue_dequeue_local_hit")
                 return {"msg_id": msg_id, "message": message}
+            metrics_collector.record_latency("queue_dequeue", time.time() - start_time)
+            metrics_collector.increment("queue_dequeue_local_empty")
             return None
         else:
             url = f"{target_node}/queue/dequeue"
-            return await self.mp.send_message(url, {"topic": topic, "client_id": client_id}, role="queue")
+            res = await self.mp.send_message(url, {"topic": topic, "client_id": client_id}, role="queue")
+            metrics_collector.record_latency("queue_dequeue", time.time() - start_time)
+            metrics_collector.increment("queue_dequeue_forwarded")
+            return res
 
     async def ack(self, msg_id):
         """Acknowledge a message delivery."""
+        start_time = time.time()
+        metrics_collector.increment("queue_ack_request")
         if msg_id in self.unacked:
             del self.unacked[msg_id]
             self._save_storage()
+            metrics_collector.record_latency("queue_ack", time.time() - start_time)
+            metrics_collector.increment("queue_ack_success")
             return True
+        metrics_collector.record_latency("queue_ack", time.time() - start_time)
         return False
 
     async def _retry_unacked(self):

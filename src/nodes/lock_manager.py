@@ -1,6 +1,7 @@
 import asyncio
 import time
 from src.consensus.raft import Raft
+from src.utils.metrics import metrics_collector
 
 class LockManager:
     def __init__(self, raft_node: Raft):
@@ -14,24 +15,34 @@ class LockManager:
         Acquire a lock in Shared (S) or Exclusive (X) mode.
         Returns (success, message).
         """
+        start_time = time.time()
+        metrics_collector.increment("lock_acquire_request")
         command = {"op": "LOCK", "id": lock_id, "client": client_id, "mode": mode}
         success = await self.raft.propose(command)
         if not success:
+            metrics_collector.record_latency("lock_acquire", time.time() - start_time)
             return False, "Node is not the leader"
 
         # Wait for the command to be applied to the state machine
-        start_time = time.time()
-        while time.time() - start_time < timeout:
+        wait_start = time.time()
+        while time.time() - wait_start < timeout:
             if self._is_locked(lock_id, client_id, mode):
+                metrics_collector.record_latency("lock_acquire", time.time() - start_time)
+                metrics_collector.increment("lock_acquire_success")
                 return True, "Lock acquired"
             await asyncio.sleep(0.1)
         
+        metrics_collector.record_latency("lock_acquire", time.time() - start_time)
+        metrics_collector.increment("lock_acquire_timeout")
         return False, f"Lock '{lock_id}' acquisition for client '{client_id}' timed out. Deadlock detected."
 
     async def release(self, lock_id, client_id):
         """Release a lock held by a client."""
+        start_time = time.time()
+        metrics_collector.increment("lock_release_request")
         command = {"op": "RELEASE", "id": lock_id, "client": client_id}
         success = await self.raft.propose(command)
+        metrics_collector.record_latency("lock_release", time.time() - start_time)
         if not success:
             return False, "Node is not the leader"
         return True, "Release command proposed"

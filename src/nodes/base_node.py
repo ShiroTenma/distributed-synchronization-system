@@ -8,6 +8,7 @@ from src.communication.message_passing import MessagePassing, RBACMiddleware
 from src.nodes.lock_manager import LockManager
 from src.nodes.queue_node import QueueNode
 from src.nodes.cache_node import CacheNode
+from src.utils.metrics import metrics_collector
 
 class BaseNode:
     def __init__(self):
@@ -72,12 +73,26 @@ class BaseNode:
             web.post('/cache/invalidate', self.handle_cache_invalidate),
             
             # Health check (Skip RBAC via middleware logic)
-            web.get('/health', self.handle_health)
+            web.get('/health', self.handle_health),
+            # Metrics endpoint
+            web.get('/metrics', self.handle_metrics)
         ])
         self.runner = None
 
     async def handle_health(self, request):
         return web.json_response({"status": "healthy", "node_id": self.node_id})
+
+    async def handle_metrics(self, request):
+        try:
+            metrics_data = metrics_collector.get_metrics()
+            # Include basic node info
+            metrics_data["node_id"] = self.node_id
+            metrics_data["raft_state"] = self.raft.state
+            metrics_data["active_locks"] = len(self.lock_manager.locks)
+            metrics_data["cache_size"] = len(self.cache_node.cache)
+            return web.json_response(metrics_data)
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
 
     # --- Raft Handlers (Updated to use MessagePassing) ---
     async def handle_request_vote(self, request):

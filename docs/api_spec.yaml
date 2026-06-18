@@ -1,0 +1,250 @@
+openapi: 3.0.3
+info:
+  title: Distributed Synchronization System API
+  description: API for Distributed Lock Manager, Queue System, and Cache Coherence nodes.
+  version: 1.0.0
+paths:
+  /health:
+    get:
+      summary: Node health check
+      description: Returns health status and node identifier. Bypasses RBAC.
+      responses:
+        '200':
+          description: Node is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  node_id:
+                    type: string
+                    example: node1
+
+  /metrics:
+    get:
+      summary: Fetch node metrics
+      description: Returns gathered performance statistics. Bypasses RBAC.
+      responses:
+        '200':
+          description: Metrics returned successfully
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /raft/request_vote:
+    post:
+      summary: Raft RequestVote RPC
+      description: Invoked by candidates to gather votes. Encrypted payload.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: Encrypted payload containing term, candidate_id, last_log_index, last_log_term
+      responses:
+        '200':
+          description: Vote response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  term:
+                    type: integer
+                  vote_granted:
+                    type: boolean
+
+  /raft/append_entries:
+    post:
+      summary: Raft AppendEntries / Heartbeat RPC
+      description: Invoked by leader to replicate log entries and send heartbeats. Encrypted payload.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: Encrypted payload containing term, leader_id, prev_log_index, prev_log_term, entries, leader_commit
+      responses:
+        '200':
+          description: Append response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  term:
+                    type: integer
+                  success:
+                    type: boolean
+
+  /lock/acquire:
+    post:
+      summary: Acquire a distributed lock
+      description: Requests a shared (S) or exclusive (X) lock.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: Encrypted payload containing lock_id, client_id, mode
+      responses:
+        '200':
+          description: Acquisition status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+
+  /lock/release:
+    post:
+      summary: Release a distributed lock
+      description: Releases a lock held by a client.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: Encrypted payload containing lock_id, client_id
+      responses:
+        '200':
+          description: Release status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+
+  /queue/enqueue:
+    post:
+      summary: Enqueue a message
+      description: Enqueues a message. Consistent hashing handles routing.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: Encrypted payload containing topic, message
+      responses:
+        '200':
+          description: Enqueue status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+
+  /queue/dequeue:
+    post:
+      summary: Dequeue a message
+      description: Dequeues a message. Consistent hashing handles routing.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: Encrypted payload containing topic, client_id
+      responses:
+        '200':
+          description: Dequeued message or empty
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  msg_id:
+                    type: string
+                  message:
+                    type: object
+
+  /queue/ack:
+    post:
+      summary: Acknowledge a message
+      description: Confirms processing of dequeued message to prevent retries.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: Encrypted payload containing msg_id
+      responses:
+        '200':
+          description: Ack status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+
+  /cache/read:
+    post:
+      summary: Read from cache
+      description: Reads key. Executes MESI read transitions.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: Encrypted payload containing key
+      responses:
+        '200':
+          description: Read result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  value:
+                    type: string
+
+  /cache/write:
+    post:
+      summary: Write to cache
+      description: Writes key and invalidates copy on peer caches.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: Encrypted payload containing key, value
+      responses:
+        '200':
+          description: Write status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success

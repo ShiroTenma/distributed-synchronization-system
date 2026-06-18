@@ -58,8 +58,8 @@ class MessagePassing:
 
 @web.middleware
 async def RBACMiddleware(request, handler):
-    # Skip RBAC for non-API routes if any (e.g., health checks)
-    if request.path.startswith('/health'):
+    # Skip RBAC for non-API routes if any (e.g., health checks, metrics)
+    if request.path.startswith('/health') or request.path.startswith('/metrics'):
         return await handler(request)
 
     # Check X-Node-Role header
